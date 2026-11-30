@@ -353,6 +353,33 @@ local function ShadowOf(key)
 	return CMP:Get(key, "innerShadow"), (CMP:Get(key, "innerShadowStrength") or 0) / 100
 end
 
+-- The red border of a missing buff, pulsing (Remind When Missing).
+local function SetPulse(border, on)
+	if not border then
+		return
+	end
+	local pulse = border.cmePulse
+	if on and not pulse then
+		pulse = border:CreateAnimationGroup()
+		pulse:SetLooping("BOUNCE")
+		local fade = pulse:CreateAnimation("Alpha")
+		fade:SetFromAlpha(1)
+		fade:SetToAlpha(0.15)
+		fade:SetDuration(0.6)
+		fade:SetSmoothing("IN_OUT")
+		border.cmePulse = pulse
+	end
+	if not pulse then
+		return
+	end
+	if on and not pulse:IsPlaying() then
+		pulse:Play()
+	elseif not on and pulse:IsPlaying() then
+		pulse:Stop()
+		border:SetAlpha(1)
+	end
+end
+
 function Skin:ApplyItem(info, item)
 	if info.kind ~= "icons" and info.kind ~= "bars" then
 		return
@@ -369,6 +396,20 @@ function Skin:ApplyItem(info, item)
 	local key = info.key
 	local spellStyle = CMP:GetSpellStyle(CMP:GetItemSpellID(item))
 	local style = CMP:IconStyle(info)
+	local missing = CMP.Reminders:IsMissing(item)
+	if missing then
+		-- Remind When Missing: grayed, with a red border, in every style
+		local size = spellStyle and spellStyle.size or (style == "square" and CMP:Get(key, "borderSize")) or 2
+		spellStyle = { color = CMP.Reminders.COLOR, size = math.max(size, 2) }
+		if not item.isCustom then
+			icon:SetDesaturated(true)
+			state.remindGray = true
+		end
+	elseif state.remindGray then
+		icon:SetDesaturated(false)
+		state.remindGray = nil
+	end
+	local pulse = missing and CMP.Reminders:Pulses()
 
 	if style == "masque" then
 		-- Masque owns mask, texcoords, swipe and frame art. Only a per-spell border is ours,
@@ -381,6 +422,7 @@ function Skin:ApplyItem(info, item)
 		elseif state.border then
 			state.border:Hide()
 		end
+		SetPulse(state.border, pulse)
 		return
 	end
 
@@ -464,6 +506,7 @@ function Skin:ApplyItem(info, item)
 			state.border:Hide()
 		end
 	end
+	SetPulse(state.border, pulse)
 end
 
 function Skin:RefreshViewer(info)
@@ -496,6 +539,7 @@ function Skin:RefreshAll()
 		CMP.Safe(CMP.Media.StylePRD, CMP.Media, prd)
 		CMP.Safe(self.StylePRD, self, prd)
 	end
+	CMP.Safe(CMP.Reminders.Update, CMP.Reminders) -- the reminders row's icons too
 end
 
 ---------------------------------------------------------------------------

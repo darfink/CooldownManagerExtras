@@ -482,6 +482,23 @@ function M.new(opts)
 		return s.size.h
 	end
 	function Region:GetSize() return self:GetWidth(), self:GetHeight() end
+	-- the cursor, in screen pixels (GetCursorPosition); tests move it with H.cursor
+	H.cursor = { x = -1000, y = -1000 }
+	G.GetCursorPosition = function() return H.cursor.x, H.cursor.y end
+	-- offsets widen the area (WoW's: top up, bottom down when negative, left when negative)
+	function Region:IsMouseOver(top, bottom, left, right)
+		local l, b, w, h = absRect(self)
+		if not l then return false end
+		local es = effScale(self)
+		local x, y = H.cursor.x, H.cursor.y
+		return x >= l + (left or 0) * es and x <= l + w + (right or 0) * es
+			and y >= b + (bottom or 0) * es and y <= b + h + (top or 0) * es
+	end
+	-- puts the cursor on a region's center
+	function H.pointAt(region)
+		local l, b, w, h = absRect(region)
+		H.cursor.x, H.cursor.y = l + w / 2, b + h / 2
+	end
 
 	local function sizeChanged(self, w, h)
 		local s = S[self]
@@ -1248,7 +1265,7 @@ function M.new(opts)
 		EditModeSettingDisplayType = { Dropdown = 0, Slider = 1, Checkbox = 2 },
 		PowerType = { Mana = 0 },
 		CooldownViewerIconDirection = { Left = 0, Right = 1 },
-		CooldownViewerCategory = { Essential = 0, Utility = 1, TrackedBuff = 2, TrackedBar = 3 },
+		CooldownViewerCategory = { Essential = 0, Utility = 1, TrackedBuff = 2, TrackedBar = 3, HiddenActive = 4, HiddenPassive = 5 },
 	}
 
 	-- Pixel perfect scale: 1 UI unit == 1 physical pixel at the chosen resolution.
@@ -1366,6 +1383,7 @@ function M.new(opts)
 	-- H.spells[id].known = false: not known (custom entries hide it)
 	G.IsPlayerSpell = function(id) local s = H.spells[id] return not (s and s.known == false) end
 	G.UnitName = function(unit) return unit == "player" and "Tester" or nil end
+	G.UnitIsDeadOrGhost = function(unit) return unit == "player" and H.dead == true end
 	-- items: H.items[id] = { name, count, texture, equippable, equipped, use }
 	H.items = {}
 	H.inventory = {} -- slot -> itemID

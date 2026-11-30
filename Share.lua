@@ -259,6 +259,8 @@ local SCHEMA = {
 	keybindPoint = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" },
 	whenHidden = { "keep", "fill" },
 	debuffTimers = "boolean",
+	reminderPulse = "boolean",
+	reminders = "spellids", -- Tracked Buffs: Remind When Missing (Reminders.lua)
 	fsr = "boolean",
 	custom = "custom", -- Essential / Utility / Tracked Buffs: your own entries (Custom.lua)
 	healthColorMode = { "default", "class", "custom" },
@@ -332,6 +334,21 @@ local function CleanSetting(field, value)
 		return CleanColor(value)
 	elseif rule == "custom" then
 		return CleanCustom(value)
+	elseif rule == "spellids" then
+		if type(value) ~= "table" then
+			return nil
+		end
+		local list, seen = {}, {}
+		for _, id in ipairs(value) do
+			if type(id) == "number" and id >= 1 and id < 100000000 and not seen[math.floor(id)] then
+				seen[math.floor(id)] = true
+				list[#list + 1] = math.floor(id)
+				if #list >= 50 then
+					break
+				end
+			end
+		end
+		return #list > 0 and list or nil
 	elseif rule == "colormap" then
 		return CleanMap(value, CleanColor)
 	elseif rule == "stringmap" then

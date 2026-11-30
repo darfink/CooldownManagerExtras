@@ -83,6 +83,11 @@ Made for WoW Forever.
 - **Gray out during a debuff,** per spell, for example Power Word: Shield while you have
   Weakened Soul.
 - **Debuff timers** in Tracked Buffs, also in combat.
+- **Remind when missing:** out of combat, a buff you want that isn't on you shows grayed,
+  with a red border that can pulse. It shows in Tracked Buffs when its icon is there,
+  else in a row above it. In Cooldown Settings, drag a buff from *Not Displayed* to
+  *Remind When Missing* (and back out), right-click a buff, or add any buff (Fortitude,
+  Arcane Intellect) with the + tile.
 
 ### Profiles and other add-ons
 

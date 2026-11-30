@@ -249,6 +249,16 @@ local function GrowthSettings(info, list)
 				return CMP:Get(info.key, "align", layoutName) ~= "native"
 			end,
 		}))
+		-- only once there is something to remind of
+		table.insert(list, Bind(info, "reminderPulse", {
+			kind = Type.Checkbox,
+			name = "Pulse Reminders",
+			desc = "The red border of a missing buff pulses.\n\nRemind When Missing: right-click a buff in Cooldown Settings, or add one under Remind When Missing in its Tracked Buffs section.",
+			hidden = function(layoutName)
+				local reminders = CMP:Get(info.key, "reminders", layoutName)
+				return type(reminders) ~= "table" or #reminders == 0
+			end,
+		}))
 	end
 end
 
@@ -864,6 +874,7 @@ local function TextSettings(info, list)
 				desc = "Shows a countdown on tracked debuffs on you, such as Weakened Soul. Blizzard shows none.\n\nWhen the game hides the timer from add-ons in combat, the icon shows no timer.",
 				hidden = collapsed,
 			}))
+
 		end
 		SizeSlider("timerSize", "Timer Size", "Size of the cooldown countdown numbers.")
 		SizeSlider("countSize", "Count Size", "Size of charge and stack counts.")

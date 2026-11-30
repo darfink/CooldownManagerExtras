@@ -161,6 +161,9 @@ function Layout:Hook(info)
 	end)
 	CMP.HookMethod(viewer, "RefreshData", function()
 		CMP.Safe(CMP.Skin.RefreshViewer, CMP.Skin, info)
+		if info.key == "BuffIcon" then
+			CMP.Reminders:Queue() -- icons reused for other spells
+		end
 	end)
 
 	-- Items that already exist (we may load after the first layout).
@@ -235,6 +238,11 @@ local function IconEdge(info)
 		return BLIZZARD_ICON_EDGE
 	end
 	return 0
+end
+
+-- Transparent edge of the icon art, in item units (0 for square icons).
+function Layout:IconEdgeUnits(info)
+	return IconEdge(info)
 end
 
 -- Transparent edge (UI units) between a viewer's frame and its visible icons, for rows
@@ -397,6 +405,9 @@ function Layout:RunUnsafe(info)
 	end
 	-- Borders depend on the (possibly new) item scale.
 	CMP.Skin:RefreshViewer(info)
+	if info.key == "BuffIcon" then
+		CMP.Reminders:Update() -- which icons show, and their size, may have changed
+	end
 end
 
 function Layout:StoreNativeContent(info)

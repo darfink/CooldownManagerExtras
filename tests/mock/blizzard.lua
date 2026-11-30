@@ -473,40 +473,93 @@ function B.install(H)
 	-- 8px padding. The section's Layout runs the grid and then measures it.
 	---------------------------------------------------------------------------
 	-- sections: list of { category = Enum value, spells = { spellID, ... } }
+	-- Drag and drop as Blizzard's: BeginOrderChange(item), a frame's OnEnter sets the target,
+	-- H.reorderFrame() is its OnUpdate, EndOrderChange() drops (moving the spell into the
+	-- target's section) and CancelOrderChange() stops.
 	function H.makeCooldownSettings(sections)
+		local enum = G.Enum.CooldownViewerCategory
 		local settings = CreateFrame("Frame", "CooldownViewerSettings", UIParent)
 		H.raw.SetSize(settings, 400, 600)
 		H.raw.SetPoint(settings, "CENTER", UIParent, "CENTER", 0, 0)
 		local frames = {}
-		local nextIndex = 1
+		local AURAS = { [enum.TrackedBuff] = true, [enum.TrackedBar] = true, [enum.HiddenPassive] = true }
+		local function Legal(target, source)
+			return target == source or (AURAS[target] or false) == (AURAS[source] or false)
+		end
+		local function Rebuild()
+			local nextIndex = 1
+			for _, frame in ipairs(frames) do
+				frame.itemPool:ReleaseAll()
+				for _, spellID in ipairs(frame.section.spells) do
+					frame.itemPool:Acquire(spellID, nextIndex)
+					nextIndex = nextIndex + 1
+				end
+				if #frame.section.spells == 0 then
+					frame.itemPool:Acquire(nil, nextIndex)
+					nextIndex = nextIndex + 1
+				end
+			end
+		end
 		for _, section in ipairs(sections) do
+			section.spells = section.spells or {}
 			local frame = CreateFrame("Frame", nil, settings)
+			frame.section = section
 			frame.categoryObj = { GetCategory = function() return section.category end }
 			frame.GetCategoryObject = function(self) return self.categoryObj end
+			frame:EnableMouse(true)
+			frame.GetBestCooldownItemTarget = function(self)
+				return self.itemPool.EnumerateActive()()
+			end
+			frame:SetScript("OnEnter", function(self) settings:OnEnterItem(self) end)
 			local container = CreateFrame("Frame", nil, frame)
 			container:SetPoint("TOPLEFT", frame, "TOPLEFT", 13, -37)
 			container.stride, container.childXPadding, container.childYPadding = 7, 8, 8
 			frame.Container = container
-			local active = {}
+			local active, free = {}, {}
 			frame.itemPool = {
 				EnumerateActive = function()
 					local i = 0
 					return function() i = i + 1 return active[i] end
 				end,
 				GetNumActive = function() return #active end,
+				ReleaseAll = function()
+					for _, it in ipairs(active) do
+						it:Hide()
+						it:ClearAllPoints()
+						free[#free + 1] = it
+					end
+					for i = #active, 1, -1 do active[i] = nil end
+				end,
+				Acquire = function(_, spellID, index)
+					local it = table.remove(free)
+					if not it then
+						it = CreateFrame("Frame", nil, container)
+						it:SetSize(38, 38)
+						it:EnableMouse(true)
+						it.Icon = it:CreateTexture()
+						it:SetScript("OnEnter", function(self) settings:OnEnterItem(self) end)
+						it.GetCooldownInfo = function(self) return self.spellID and { spellID = self.spellID } or nil end
+						it.GetCooldownID = function(self) return self.spellID end
+						it.IsEmptyCategory = function(self) return self.spellID == nil end
+						it.GetCategory = function() return section.category end
+						it.GetOrderIndex = function(self) return self.layoutIndex end
+						it.GetBestCooldownItemTarget = function(self) return self end
+						it.CanBeTargetFor = function(self, source)
+							return Legal(section.category, source:GetCategory())
+						end
+						it.UpdateReorderMarkerPosition = function(self, marker)
+							marker:ClearAllPoints()
+							marker:SetPoint("CENTER", self, "LEFT", -4, 0)
+							return false
+						end
+					end
+					it.spellID = spellID
+					it.layoutIndex = index
+					it:Show()
+					table.insert(active, it)
+					return it
+				end,
 			}
-			local function item(spellID)
-				local it = CreateFrame("Frame", nil, container)
-				it:SetSize(38, 38)
-				it.layoutIndex = nextIndex
-				nextIndex = nextIndex + 1
-				it.GetCooldownInfo = function() return spellID and { spellID = spellID } or nil end
-				it.IsEmptyCategory = function() return spellID == nil end
-				it.spellID = spellID
-				table.insert(active, it)
-			end
-			for _, spellID in ipairs(section.spells or {}) do item(spellID) end
-			if #active == 0 then item(nil) end
 			container.Layout = function(self)
 				local kids = {}
 				for _, child in ipairs({ self:GetChildren() }) do
@@ -526,9 +579,14 @@ function B.install(H)
 				self:SetSize(344, self.Container:GetHeight() + 37)
 			end
 			frame.RefreshLayout = function(self) self.Container:Layout() end
+			frame.SetCollapsed = function(self, collapsed)
+				self.Container:SetShown(not collapsed)
+				self:Layout()
+			end
 			frame:SetPoint("TOPLEFT", frames[#frames] or settings, frames[#frames] and "BOTTOMLEFT" or "TOPLEFT", 0, frames[#frames] and -18 or 0)
 			frames[#frames + 1] = frame
 		end
+		Rebuild()
 		settings.categoryPool = {
 			EnumerateActive = function()
 				local i = 0
@@ -536,10 +594,92 @@ function B.install(H)
 			end,
 		}
 		settings.RefreshLayout = function()
+			if settings.dirty then
+				settings.dirty = false
+				Rebuild()
+			end
 			for _, frame in ipairs(frames) do
 				frame:RefreshLayout()
 				frame:Layout()
 			end
+		end
+
+		-- drag and drop
+		local marker = CreateFrame("Frame", nil, settings)
+		marker:SetSize(4, 38)
+		marker.SetVertical = function() end
+		marker.SetIsLegalTarget = function(self, legal) self.legal = legal end
+		marker:Hide()
+		settings.ReorderMarker = marker
+		G.CooldownViewerDraggedItem_SetIsLegalTarget = function(legal) H.draggedLegal = legal end
+		function settings:IsReordering() return self.reorderSourceItem ~= nil end
+		function settings:GetReorderSourceItem() return self.reorderSourceItem end
+		function settings:GetReorderTarget() return self.reorderTarget end
+		function settings:GetReorderTargetItem() return self.reorderTargetItem end
+		function settings:OnEnterItem(target)
+			if self:IsReordering() then self.reorderTarget = target end
+		end
+		function settings:BeginOrderChange(item)
+			if self:IsReordering() then return end
+			self.reorderSourceItem = item
+			self.reorderTarget = item
+		end
+		function settings:UpdateReorderMarker()
+			local target = self.reorderTarget
+			marker:SetShown(target ~= nil)
+			if not target then return end
+			local item = target:GetBestCooldownItemTarget()
+			self.reorderTargetItem = item
+			if item then item:UpdateReorderMarkerPosition(marker) end
+			local legal = item == nil or item:CanBeTargetFor(self.reorderSourceItem)
+			marker:SetIsLegalTarget(legal)
+			G.CooldownViewerDraggedItem_SetIsLegalTarget(legal)
+		end
+		function settings:CancelOrderChange()
+			marker:Hide()
+			self.reorderSourceItem, self.reorderTarget, self.reorderTargetItem = nil, nil, nil
+		end
+		-- what Blizzard did on the last drop
+		H.drops = {}
+		function settings:EndOrderChange()
+			local source, target = self.reorderSourceItem, self.reorderTargetItem
+			if source ~= target then
+				if not target:CanBeTargetFor(source) then
+					table.insert(H.drops, "error")
+				elseif H.rejectDrops then
+					table.insert(H.drops, "refused") -- e.g. too many layouts
+				else
+					local spellID = source.spellID
+					local from, to
+					for _, frame in ipairs(frames) do
+						for i, id in ipairs(frame.section.spells) do
+							if id == spellID then from = frame table.remove(frame.section.spells, i) break end
+						end
+					end
+					for _, frame in ipairs(frames) do
+						if frame.section.category == target:GetCategory() then to = frame end
+					end
+					local at = #to.section.spells + 1
+					for i, id in ipairs(to.section.spells) do
+						if id == target.spellID then at = i end
+					end
+					table.insert(to.section.spells, at, spellID)
+					table.insert(H.drops, ("%d to %d"):format(spellID, to.section.category))
+					self.dirty = true
+				end
+			end
+			self:CancelOrderChange()
+			self:RefreshLayout()
+		end
+		-- one frame of the drag (Blizzard's OnUpdate)
+		function H.reorderFrame()
+			if settings:IsReordering() then settings:UpdateReorderMarker() end
+		end
+		-- the cursor onto a frame: on its center, and its OnEnter
+		function H.dragOver(frame)
+			H.pointAt(frame)
+			H.fireScript(frame, "OnEnter")
+			H.reorderFrame()
 		end
 		rawset(_G, "CooldownViewerSettings", settings)
 		settings:RefreshLayout()

@@ -318,6 +318,7 @@ local function CreateIcon(info)
 	frame:Hide()
 	return frame
 end
+Custom.CreateIcon = CreateIcon -- also the reminders row (Reminders.lua)
 
 -- Hover tooltip, like Blizzard's icons (only when the viewer shows tooltips, see StyleIcon).
 function Custom:ShowTooltip(frame)

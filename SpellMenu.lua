@@ -57,6 +57,19 @@ local function OpenColorPicker(spellID)
 	})
 end
 
+-- The Cooldown Settings item sits in the Tracked Buffs section.
+-- A buff's icon: in Tracked Buffs, Tracked Bars or Not Displayed (buffs).
+local function InBuffSection(owner)
+	local frame = owner
+	for _ = 1, 4 do
+		frame = frame and frame.GetParent and frame:GetParent()
+		if frame and frame.GetCategoryObject then
+			return CMP.CustomSettings.IsBuffCategory(CMP.CustomSettings.SectionCategory(frame))
+		end
+	end
+	return false
+end
+
 local function AddMenu(owner, rootDescription)
 	if owner.IsEmptyCategory and owner:IsEmptyCategory() then
 		return
@@ -68,7 +81,26 @@ local function AddMenu(owner, rootDescription)
 
 	rootDescription:CreateDivider()
 	rootDescription:CreateTitle("Cooldown Manager Extras")
+	if InBuffSection(owner) then
+		SpellMenu:AddRemindEntry(rootDescription, spellID)
+	end
 	SpellMenu:AddStyleEntries(rootDescription, spellID)
+end
+
+-- "Remind When Missing" for a buff (Reminders.lua).
+function SpellMenu:AddRemindEntry(rootDescription, spellID)
+	local remind = rootDescription:CreateCheckbox("Remind When Missing", function()
+		return CMP.Reminders:Has(spellID)
+	end, function()
+		CMP.Reminders:Toggle(spellID)
+	end)
+	if remind.SetTooltip then
+		remind:SetTooltip(function(tooltip)
+			tooltip:SetText("Remind When Missing", 1, 1, 1)
+			tooltip:AddLine("Out of combat, when this buff isn't on you, it shows grayed with a red border: in Tracked Buffs when its icon shows there, else in a row above Tracked Buffs. A buff in Not Displayed moves to Remind When Missing in this window.", nil, nil, nil, true)
+			tooltip:AddLine("Only out of combat: in combat the game hides buffs from add-ons. For buffs on you, not debuffs on your target.", nil, nil, nil, true)
+		end)
+	end
 end
 
 -- Border color / size / reset entries for one spell, added to any menu description.

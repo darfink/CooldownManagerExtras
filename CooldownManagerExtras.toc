@@ -28,6 +28,7 @@ Keybinds.lua
 Timers.lua
 Lockouts.lua
 Custom.lua
+Reminders.lua
 Mana.lua
 Settings.lua
 SpellMenu.lua

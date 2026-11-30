@@ -148,6 +148,8 @@ CMP.defaults = {
 	whenHidden = "keep", -- keep | fill
 	-- Tracked Buffs: our own timer for tracked debuffs on you (Blizzard shows none)
 	debuffTimers = true,
+	-- Tracked Buffs: Remind When Missing (Reminders.lua); the list is "reminders"
+	reminderPulse = true,
 	-- Personal Resource Display: five-second-rule spark on the mana bar
 	fsr = false,
 }
@@ -568,6 +570,7 @@ local function CheckReady()
 		CMP.Timers:Start()
 		CMP.Lockouts:Start()
 		CMP.Custom:Start()
+		CMP.Reminders:Start()
 		CMP.CustomSettings:Start()
 		CMP:Update()
 		-- Cooldown data and sizes settle a moment after login; run once more.
