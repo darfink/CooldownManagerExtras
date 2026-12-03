@@ -277,22 +277,132 @@ T.test("reminders: the list and Pulse survive export / import", function(H, T)
 	T.eq(settings.reminderPulse, false)
 end)
 
-T.test("reminders: none in Edit Mode", function(H, T)
+T.test("reminders: Edit Mode shows every reminder in the row, to place it; Blizzard's icons stay unmarked", function(H, T)
 	local CMP = H.CMP
 	unmanaged(H)
-	track(H, 100)
+	local item = track(H, 701)
 	H.spells[700] = { name = "Inner Fire" }
 	CMP.Reminders:Add(700)
+	CMP.Reminders:Add(701)
+	give(H, 700) -- on you: no reminder outside Edit Mode
 	H.flush()
-	T.eq(#rowIcons(H), 1)
+	T.truthy(isRed(item), "missing tracked buff marked")
+	T.eq(#rowIcons(H), 0)
 	H.G.EditModeManagerFrame:Show()
 	H.advance(0.1)
 	H.flush()
-	T.eq(#rowIcons(H), 0, "Edit Mode: hidden")
+	T.eq(#rowIcons(H), 2, "Edit Mode: every reminder")
+	T.falsy(isRed(item), "no marks on Blizzard's icons")
 	H.G.EditModeManagerFrame:Hide()
 	H.advance(0.1)
 	H.flush()
-	T.eq(#rowIcons(H), 1, "back after")
+	T.eq(#rowIcons(H), 0, "after: only what's missing (shown in Tracked Buffs)")
+end)
+
+local function editRow(H)
+	H.enterEditMode()
+	H.advance(0.1)
+	H.flush()
+	local row = H.CMP.Reminders.row
+	return row, H.CMP.LEM.frameSelections[row]
+end
+
+-- drag the row with LibEditMode's selection so its top left lands at (left, top), UI units
+local function dragRow(H, row, selection, left, top)
+	H.fireScript(selection, "OnDragStart")
+	local k = H.G.UIParent:GetEffectiveScale() / row:GetEffectiveScale()
+	H.raw.ClearAllPoints(row)
+	H.raw.SetPoint(row, "TOPLEFT", H.G.UIParent, "BOTTOMLEFT", left * k, top * k)
+	H.fireScript(selection, "OnDragStop")
+	H.advance(0.1)
+	H.flush()
+end
+
+T.test("reminders: the row is an Edit Mode frame, attached above Tracked Buffs by default", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row, selection = editRow(H)
+	T.truthy(selection, "registered with LibEditMode")
+	T.eq(selection.system.GetSystemName(), "Missing Buffs")
+	T.truthy(row:IsShown())
+	local _, relativeTo, relativePoint = row:GetPoint(1)
+	T.eq(relativeTo, H.viewers.BuffIcon, "attached to Tracked Buffs")
+	T.eq(relativePoint, "TOP")
+end)
+
+T.test("reminders: drag the row anywhere: it stays there; next to a frame: it attaches", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row, selection = editRow(H)
+	local scale = row:GetEffectiveScale() / H.G.UIParent:GetEffectiveScale()
+	local width, height = row:GetWidth() * scale, row:GetHeight() * scale
+	-- far from every frame
+	dragRow(H, row, selection, 100, 700)
+	T.eq(CMP:Get("BuffIcon", "reminderAttach"), "none", "placed freely")
+	local _, relativeTo = row:GetPoint(1)
+	T.eq(relativeTo, H.G.UIParent)
+	local left = row:GetLeft() * scale
+	T.near(left, 100, 1, "where it was let go")
+	-- it stays there across updates
+	CMP:Update()
+	H.flush()
+	T.near(row:GetLeft() * scale, 100, 1, "kept")
+	-- right under the action bar's left edge
+	local bar = H.actionBar
+	local barLeft, barBottom = bar:GetLeft(), bar:GetBottom()
+	dragRow(H, row, selection, barLeft, barBottom - 2)
+	T.eq(CMP:Get("BuffIcon", "reminderAttach"), "frame:MainActionBar", "attached to the action bar")
+	T.eq(CMP:Get("BuffIcon", "reminderSide"), "BELOW")
+	T.eq(CMP:Get("BuffIcon", "reminderAlign"), "START")
+	local _, target = row:GetPoint(1)
+	T.eq(target, bar)
+	T.near(row:GetTop() * scale, barBottom, 1, "touching its bottom")
+	-- the action bar moves: it follows
+	H.raw.ClearAllPoints(bar)
+	H.raw.SetPoint(bar, "BOTTOM", H.G.UIParent, "BOTTOM", 0, 200)
+	T.near(row:GetTop() * scale, bar:GetBottom(), 1, "follows")
+	-- Reset Position: back above Tracked Buffs
+	CMP.Reminders:ResetPlacement()
+	H.flush()
+	local _, back = row:GetPoint(1)
+	T.eq(back, H.viewers.BuffIcon)
+	T.eq(width > 0 and height > 0, true)
+end)
+
+T.test("reminders: the row's placement belongs to the layout and is shared", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row, selection = editRow(H)
+	dragRow(H, row, selection, 100, 700)
+	local ok, message = CMP.Share:Import(CMP.Share:Export(), "Copy", true)
+	T.truthy(ok, tostring(message))
+	local settings = CMP.db.profiles.Copy.frames.BuffIcon
+	T.eq(settings.reminderAttach, "none", "shared")
+	T.eq(type(settings.reminderX), "number")
+	T.eq(type(settings.reminderY), "number")
+end)
+
+T.test("reminders: attached, the arrow keys change the gap", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row, selection = editRow(H)
+	local gap = CMP.Reminders:Gap()
+	-- LibEditMode moves it 1 up, then calls back
+	local point, relativeTo, relativePoint, x, y = row:GetPoint(1)
+	row:ClearAllPoints()
+	row:SetPoint(point, relativeTo, relativePoint, x, y + 1 / (row:GetEffectiveScale() / H.G.UIParent:GetEffectiveScale()))
+	CMP.Reminders:OnMoved()
+	T.near(CMP.Reminders:Gap(), gap + 1, 0.6, "one more")
+	local _, still = row:GetPoint(1)
+	T.eq(still, H.viewers.BuffIcon, "still attached")
 end)
 
 T.test("reminders: added by a tracked buff's override ID, its linked buff on you counts", function(H, T)
@@ -646,4 +756,133 @@ T.test("reminders: a tracked buff of another rank is the one marked", function(H
 	H.flush()
 	T.eq(#rowIcons(H), 0, "not in the row")
 	T.truthy(CMP.Reminders:IsMissing(item), "its tracked icon is marked")
+end)
+
+T.test("reminders: a spell of yours you don't have now (respec, other talent group) is quiet", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	H.spells[15473] = { name = "Shadowform" }
+	CMP.Reminders:Add(15473)
+	H.flush()
+	T.eq(#rowIcons(H), 1, "known, missing: reminds")
+	-- talents reset: the spell is gone
+	H.spells[15473].known = false
+	H.fireEvent("SPELLS_CHANGED")
+	H.advance(0.1)
+	H.flush()
+	T.eq(#rowIcons(H), 0, "not known now: no reminder")
+	T.truthy(CMP.Reminders:Has(15473), "still in the list")
+	T.falsy(CMP.Reminders:IsUsable(15473))
+	-- learned again
+	H.spells[15473].known = true
+	H.fireEvent("SPELLS_CHANGED")
+	H.advance(0.1)
+	H.flush()
+	T.eq(#rowIcons(H), 1, "back")
+end)
+
+T.test("reminders: Blizzard lists it as not learned: quiet, even if never known here", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	H.spells[15473] = { name = "Shadowform", known = false }
+	H.cooldownSets[H.G.Enum.CooldownViewerCategory.HiddenPassive] = { { spellID = 15473, isKnown = false } }
+	CMP.Reminders:Add(15473)
+	H.flush()
+	T.eq(#rowIcons(H), 0, "an unlearned spell of yours")
+end)
+
+T.test("reminders: a buff others give you (never yours) always counts", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	H.spells[21562] = { name = "Prayer of Fortitude", known = false }
+	CMP.Reminders:Add(21562)
+	H.flush()
+	T.eq(#rowIcons(H), 1, "reminds")
+	T.truthy(CMP.Reminders:IsUsable(21562))
+end)
+
+T.test("reminders: Cooldown Settings grays a reminder you can't use now", function(H, T)
+	local CMP = H.CMP
+	local window, sections = H.makeCooldownSettings({
+		{ category = H.G.Enum.CooldownViewerCategory.TrackedBuff, spells = { 100 } },
+	})
+	CMP.CustomSettings:Start()
+	H.spells[15473] = { name = "Shadowform" }
+	CMP.Reminders:Add(15473)
+	H.spells[15473].known = false
+	H.fireEvent("SPELLS_CHANGED")
+	window:RefreshLayout()
+	local tile
+	for _, child in ipairs({ sections[1].Container:GetChildren() }) do
+		if child.reminder and child:IsShown() and child.spellID == 15473 then tile = child end
+	end
+	T.truthy(tile, "its tile")
+	T.truthy(tile.Icon:IsDesaturated(), "grayed")
+end)
+
+T.test("reminders: a tracked spell is remembered, so after a respec (its icon gone) it stays quiet", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	local item = track(H, 15473)
+	CMP.Reminders:Add(15473)
+	H.flush()
+	T.truthy(isRed(item), "marked while tracked")
+	-- respec: Blizzard drops the icon, the spell isn't known
+	item:ClearCooldownID()
+	item:Hide()
+	H.spells[15473].known = false
+	H.fireEvent("SPELLS_CHANGED")
+	H.advance(0.1)
+	H.flush()
+	T.eq(#rowIcons(H), 0, "quiet")
+end)
+
+T.test("reminders: Edit Mode shows the row even when no reminder is usable now", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	H.spells[15473] = { name = "Shadowform" }
+	CMP.Reminders:Add(15473)
+	H.flush()
+	H.spells[15473].known = false
+	H.fireEvent("SPELLS_CHANGED")
+	editRow(H)
+	T.eq(#rowIcons(H), 1, "there to place")
+end)
+
+T.test("reminders: combat during a drag: no drop, the row goes back to its spot", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row, selection = editRow(H)
+	H.fireScript(selection, "OnDragStart")
+	H.raw.ClearAllPoints(row)
+	H.raw.SetPoint(row, "TOPLEFT", H.G.UIParent, "BOTTOMLEFT", 100, 700)
+	H.fireEvent("PLAYER_REGEN_DISABLED")
+	H.flush()
+	T.eq(CMP:Get("BuffIcon", "reminderAttach"), "BuffIcon", "still attached")
+	T.falsy(CMP.Reminders.dragging)
+	T.falsy(CMP.Anchors.dragging)
+	local _, relativeTo = row:GetPoint(1)
+	T.eq(relativeTo, H.viewers.BuffIcon, "back above Tracked Buffs")
+	H.fireEvent("PLAYER_REGEN_ENABLED")
+end)
+
+T.test("reminders: arrow keys keep the gap within what sharing allows", function(H, T)
+	local CMP = H.CMP
+	unmanaged(H)
+	track(H, 100)
+	CMP.Reminders:Add(700)
+	local row = editRow(H)
+	CMP:SetQuiet("BuffIcon", "reminderGap", 60)
+	CMP.Reminders:Place()
+	local point, relativeTo, relativePoint, x, y = row:GetPoint(1)
+	row:ClearAllPoints()
+	row:SetPoint(point, relativeTo, relativePoint, x, y + 10 / (row:GetEffectiveScale() / H.G.UIParent:GetEffectiveScale()))
+	CMP.Reminders:OnMoved()
+	T.eq(CMP:Get("BuffIcon", "reminderGap"), 60)
 end)

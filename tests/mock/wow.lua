@@ -39,7 +39,7 @@ local OPTIONAL = {
 	IsSpellKnown = true, C_SpellBook = true, CooldownViewerSettings = true, MenuUtil = true,
 	StaticPopupDialogs = true, StaticPopup_Show = true, C_Container = true,
 	NUM_TOTAL_EQUIPPED_BAG_SLOTS = true, NUM_BAG_SLOTS = true, ADD = true, CANCEL = true, REMOVE = true,
-	GetCursorInfo = true, ClearCursor = true,
+	GetCursorInfo = true, ClearCursor = true, IsMouseButtonDown = true,
 	GameTooltip_SetDefaultAnchor = true, PowerBarColor = true, RAID_CLASS_COLORS = true, C_ClassColor = true,
 	C_TooltipInfo = true, GetSpellBaseCooldown = true, ITEM_COOLDOWN_TOTAL = true, StaticPopup_Resize = true,
 	-- frames the addon looks up by name (_G[info.global]); nil until Blizzard's addon made them
@@ -1311,6 +1311,12 @@ function M.new(opts)
 		f.OnLoad = function() end
 	end
 	T.WowStyle1DropdownTemplate = function() end
+	-- LibEditMode:AddFrame's selection overlay
+	T.EditModeSystemSelectionTemplate = function(f)
+		f.parent = f:GetParent()
+		f.ShowHighlighted = function(self) self.isSelected = false self:Show() end
+		f.ShowSelected = function(self) self.isSelected = true self:Show() end
+	end
 	T.InputScrollFrameTemplate = function(f)
 		f.EditBox = CreateFrame("EditBox", nil, f)
 		f.CharCount = CreateFrame("Frame", nil, f)
@@ -1382,6 +1388,23 @@ function M.new(opts)
 	}
 	-- H.spells[id].known = false: not known (custom entries hide it)
 	G.IsPlayerSpell = function(id) local s = H.spells[id] return not (s and s.known == false) end
+	-- Blizzard's Cooldown Manager spell lists: H.cooldownSets[category] = { { spellID, isKnown } }
+	H.cooldownSets = {}
+	G.C_CooldownViewer = {
+		GetCooldownViewerCategorySet = function(category, allowUnlearned)
+			local ids = {}
+			for i, entry in ipairs(H.cooldownSets[category] or {}) do
+				if allowUnlearned or entry.isKnown then
+					ids[#ids + 1] = category * 1000 + i
+				end
+			end
+			return ids
+		end,
+		GetCooldownViewerCooldownInfo = function(cooldownID)
+			local entry = (H.cooldownSets[math.floor(cooldownID / 1000)] or {})[cooldownID % 1000]
+			return entry and { cooldownID = cooldownID, spellID = entry.spellID, isKnown = entry.isKnown == true } or nil
+		end,
+	}
 	G.UnitName = function(unit) return unit == "player" and "Tester" or nil end
 	G.UnitIsDeadOrGhost = function(unit) return unit == "player" and H.dead == true end
 	-- items: H.items[id] = { name, count, texture, equippable, equipped, use }

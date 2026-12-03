@@ -73,7 +73,7 @@ Select a cooldown viewer or the Personal Resource Display in Edit Mode. The extr
 - **Show the cooldown, not the buff duration,** per spell.
 - **Gray out during a debuff,** for example Power Word: Shield while you have Weakened Soul.
 - **Debuff timers** in Tracked Buffs, also in combat.
-- **Remind when missing:** out of combat, a buff you want that isn't on you shows grayed, with a red border that can pulse. In Cooldown Settings, drag a buff from Not Displayed to Remind When Missing, right-click a buff, or add any buff with the + tile.
+- **Remind when missing:** out of combat, a buff you want that isn't on you shows grayed, with a red border that can pulse. In Edit Mode, drag the Missing Buffs row next to any frame, or anywhere. In Cooldown Settings, drag a buff from Not Displayed to Remind When Missing, right-click a buff, or add any buff with the + tile. A spell of yours that you don't have now (another spec or talent group) stays quiet.
 
 ![Right-click spell menu](https://raw.githubusercontent.com/darfink/CooldownManagerExtras/main/docs/screenshots/08-spell-menu.png)
 

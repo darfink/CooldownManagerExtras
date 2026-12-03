@@ -962,7 +962,9 @@ function CustomSettings:PlaceReminderTiles(container, y, size, stride, padX, pad
 				frame.Badge:Show()
 			end
 			frame.RemindBadge:Hide()
-			frame.Icon:SetDesaturated(false)
+			-- like Blizzard's unlearned spells: gray when it can't remind now (a spell of
+			-- yours you don't have in this spec or talent group)
+			frame.Icon:SetDesaturated(spellID ~= nil and not CMP.Reminders:IsUsable(spellID))
 			frame:SetParent(container)
 			frame:SetFrameLevel(container:GetFrameLevel() + 2)
 			frame:SetSize(size, size)

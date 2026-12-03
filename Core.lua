@@ -150,6 +150,16 @@ CMP.defaults = {
 	debuffTimers = true,
 	-- Tracked Buffs: Remind When Missing (Reminders.lua); the list is "reminders"
 	reminderPulse = true,
+	-- where the reminders row sits (an Edit Mode frame of its own): attached to a frame, or
+	-- placed freely (center, UI units from the screen's center). reminderGap false = Tracked
+	-- Buffs' own row gap.
+	reminderAttach = "BuffIcon", -- none | <frame key>
+	reminderSide = "ABOVE",
+	reminderAlign = "CENTER",
+	reminderGap = false,
+	reminderOffset = 0,
+	reminderX = false,
+	reminderY = false,
 	-- Personal Resource Display: five-second-rule spark on the mana bar
 	fsr = false,
 }

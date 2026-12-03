@@ -40,6 +40,8 @@ local function PointsFor(side, align)
 	return (v ~= "" and v .. "RIGHT" or "RIGHT"), (v ~= "" and v .. "LEFT" or "LEFT")
 end
 
+Anchors.PointsFor = PointsFor
+
 local function SplitPoint(point)
 	local v = point:match("^TOP") or point:match("^BOTTOM") or ""
 	local h = point:match("LEFT$") or point:match("RIGHT$") or ""
@@ -652,6 +654,9 @@ end
 -- The gap a drop gives: touching, or the gap it had when dropped on the same side of the
 -- same frame again.
 function Anchors:CandidateGap(info, candidate)
+	if info.CandidateGap then
+		return info:CandidateGap(candidate) -- a frame with its own rule (the reminders row)
+	end
 	local key = info.key
 	if CMP:Get(key, "attachTo") == candidate.target.key and CMP:Get(key, "attachSide") == candidate.side then
 		return CMP:Get(key, "attachGap")
